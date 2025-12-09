@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>D&D Combat Tracker</title>
+    
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <style>
+        body { background-color: #0f172a; color: #e2e8f0; }
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+        .tab-active { border-bottom: 2px solid #f59e0b; color: #f59e0b; }
+        .hp-input::-webkit-inner-spin-button, 
+        .hp-input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+        
+        /* Animationer */
+        @keyframes flashRed { 0% { background-color: rgba(220, 38, 38, 0.5); } 100% { background-color: transparent; } }
+        .flash-damage { animation: flashRed 0.5s ease-out; }
+        @keyframes popIn { from { transform: scale(0.9); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        .pop-in { animation: popIn 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        // --- ICONS ---
+        const IconSword = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" y1="19" x2="19" y2="13"/><line x1="16" y1="16" x2="20" y2="20"/><line x1="19" y1="21" x2="21" y2="19"/></svg>;
+        const IconShield = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>;
+        const IconDice = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><path d="M16 8h.01"/><path d="M8 8h.01"/><path d="M8 16h.01"/><path d="M16 16h.01"/><path d="M12 12h.01"/></svg>;
+        const IconUserPlus = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>;
+        const IconTrash = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>;
+        const IconRefresh = () => <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>;
+        const IconChevron = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6"/></svg>;
+        const IconBook = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>;
+        const IconSave = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>;
+        const IconZap = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>;
+        const IconHand = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"/><path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>;
+        const IconUndo = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>;
+        const IconDownload = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>;
+        const IconUpload = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>;
+        const IconX = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>;
+        const IconUsers = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>;
+        const IconPlus = () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>;
+        const IconLink = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>;
+        const IconFolder = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>;
+        const IconFolderOpen = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 14 1.45-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.55 6a2 2 0 0 1-1.94 1.5H4a2 2 0 0 1-2-2V5c0-1.1.9-2 2-2h3.93a2 2 0 0 1 1.66.9l.82 1.2a2 2 0 0 0 1.66.9H18a2 2 0 0 1 2 2v2"/></svg>;
+        const IconDragon = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 15V9"/><path d="M15 15h-3v4l-7-7 7-7v4h3v6z"/></svg>;
+
+        const { useState, useEffect, useRef } = React;
+
+        const CONDITIONS = [
+            "Blinded", "Charmed", "Deafened", "Frightened", "Grappled", 
+            "Incapacitated", "Invisible", "Paralyzed", "Petrified", "Poisoned", 
+            "Prone", "Restrained", "Stunned", "Unconscious", "Exhaustion", 
+            "Blessed", "Hasted", "Raging", "Concentrating", "Held Action"
+        ];
+
+        // --- CombatantRow Component ---
+        const CombatantRow = ({ 
+            c, 
+            activeId, 
+            hpEditId, 
+            hpEditValue, 
+            setHpEditId, 
+            setHpEditValue, 
+            updateHP, 
+            toggleDeathSave, 
+            toggleCondition, 
+            setConditionMenuId, 
+            conditionMenuId, 
+            setConfirmAction,
+            deleteCombatant
+        }) => {
+            const active = c.id === activeId;
+            const isEditing = hpEditId === c.id;
+            const isHeld = c.conditions.includes("Held Action");
+            const isPlayer = c.type === 'player';
+            const hpInputRef = useRef(null);
+
+            useEffect(() => {
+                if (isEditing && hpInputRef.current) {
+                    hpInputRef.current.focus();
+                }
+            }, [isEditing]);
+            
+            let statusClass = 'border-slate-700 bg-slate-800';
+            
+            if (isPlayer) {
+                statusClass = 'border-blue-500/50 bg-blue-900/20'; // Blue tint for players
+            }
+
+            if (active) statusClass = 'border-amber-500 bg-slate-800 shadow-lg scale-[1.01] z-10';
+            if (c.currentHp !== null && c.currentHp <= 0) statusClass = 'border-slate-800 bg-slate-900 opacity-70 grayscale';
+            if (isHeld && !active) statusClass = 'border-slate-700 bg-slate-900/50 opacity-60';
+
+            let hpColor = 'text-emerald-400';
+            if (c.maxHp && c.currentHp <= c.maxHp / 2) hpColor = 'text-rose-500 font-bold';
+            if (c.currentHp <= 0) hpColor = 'text-slate-500';
+
+            return (
+                <div className={`relative rounded-lg border p-3 transition-all ${statusClass} flex items-center gap-3`}>
+                    {/* Init Box */}
+                    <div className={`w-10 h-10 flex flex-col items-center justify-center rounded border ${active ? 'bg-amber-600 border-amber-500 text-white' : 'bg-slate-900 border-slate-700 text-slate-400'}`}>
+                        <span className="text-lg font-bold leading-none">{c.initiative}</span>
+                        <span className="text-[9px] opacity-70">{c.bonus>=0?'+':''}{c.bonus}</span>
+                    </div>
+
+                    {/* Main Info */}
+                    <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                            <span className={`font-bold truncate ${active ? 'text-amber-400' : 'text-slate-200'} ${c.currentHp <= 0 ? 'line-through' : ''}`}>{c.name}</span>
+                            {c.ac && <div className="flex items-center text-xs text-slate-400 bg-slate-900 px-1.5 rounded border border-slate-700" title="Armor Class"><IconShield/> <span className="ml-1 font-mono text-slate-200">{c.ac}</span></div>}
+                        </div>
+                        
+                        {/* Conditions Tags */}
+                        <div className="flex flex-wrap gap-1 mt-1">
+                            {c.conditions.map(cond => (
+                                <button key={cond} onClick={() => toggleCondition(c.id, cond)} className={`text-[10px] px-1.5 rounded border uppercase font-bold flex items-center gap-1 ${cond === 'Held Action' ? 'bg-slate-700 border-slate-500 text-slate-300' : 'bg-purple-900/40 border-purple-800 text-purple-300 hover:bg-red-900/50 hover:border-red-800'}`}>
+                                    {cond === 'Held Action' && <IconHand/>} {cond}
+                                </button>
+                            ))}
+                            <button onClick={(e) => { e.stopPropagation(); setConditionMenuId(c.id === conditionMenuId ? null : c.id); }} className="text-[10px] px-2 py-0.5 bg-slate-700 border border-slate-600 text-slate-300 rounded hover:bg-slate-600 hover:text-white font-bold flex items-center gap-1"><IconPlus size={10}/> Status</button>
+                        </div>
+                        
+                        {/* Condition Menu Dropdown */}
+                        {conditionMenuId === c.id && (
+                            <div className="absolute left-4 top-14 z-50 bg-slate-800 border border-slate-600 shadow-2xl rounded-lg p-2 w-48 grid grid-cols-1 gap-0.5 max-h-60 overflow-y-auto" onClick={e => e.stopPropagation()}>
+                                {CONDITIONS.map(cond => (
+                                    <button key={cond} onClick={() => toggleCondition(c.id, cond)} className={`text-xs text-left px-2 py-1.5 rounded ${c.conditions.includes(cond) ? 'bg-purple-900 text-purple-100' : 'hover:bg-slate-700 text-slate-300'}`}>
+                                        {cond} {c.conditions.includes(cond) && '✓'}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Right Side Controls */}
+                    <div className="flex items-center gap-2">
+                        {/* Death Saves */}
+                        {c.currentHp !== null && c.currentHp <= 0 && c.type === 'player' && (
+                            <div className="flex flex-col gap-1 mr-2">
+                                <div className="flex gap-1">
+                                    {[0,1,2].map(i => <div key={i} onClick={() => toggleDeathSave(c.id, 'success', i)} className={`w-3 h-3 rounded-full border border-emerald-600 cursor-pointer ${i < c.deathSaves.success ? 'bg-emerald-600' : ''}`}></div>)}
+                                </div>
+                                <div className="flex gap-1">
+                                    {[0,1,2].map(i => <div key={i} onClick={() => toggleDeathSave(c.id, 'fail', i)} className={`w-3 h-3 rounded-full border border-rose-600 cursor-pointer ${i < c.deathSaves.fail ? 'bg-rose-600' : ''}`}></div>)}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* HP Controls */}
+                        {c.maxHp !== null && (
+                            <div className="flex items-center bg-slate-900 rounded border border-slate-700 overflow-hidden">
+                                {isEditing ? (
+                                    <div className="flex animate-in fade-in" onClick={e=>e.stopPropagation()}>
+                                        <input ref={hpInputRef} type="number" className="w-12 bg-transparent text-center text-sm p-1 focus:outline-none" value={hpEditValue} onChange={e=>setHpEditValue(e.target.value)} onKeyDown={e=>{if(e.key==='Enter') { if(hpEditValue) { updateHP(c.id, -parseInt(hpEditValue)); setHpEditId(null); setHpEditValue(''); } }}} />
+                                        <button onClick={()=>{ if(hpEditValue) updateHP(c.id, -parseInt(hpEditValue)); setHpEditId(null); setHpEditValue(''); }} className="px-2 bg-rose-900/50 text-rose-300 hover:bg-rose-800 text-xs">-</button>
+                                        <button onClick={()=>{ if(hpEditValue) updateHP(c.id, parseInt(hpEditValue)); setHpEditId(null); setHpEditValue(''); }} className="px-2 bg-emerald-900/50 text-emerald-300 hover:bg-emerald-800 text-xs">+</button>
+                                    </div>
+                                ) : (
+                                    <>
+                                        <button onClick={() => updateHP(c.id, -1)} className="px-2 py-1 hover:bg-rose-900/30 text-rose-500 font-bold">-</button>
+                                        <div onClick={(e) => { e.stopPropagation(); setHpEditId(c.id); setHpEditValue(''); }} className={`px-2 py-1 min-w-[3rem] text-center font-mono text-sm cursor-pointer hover:bg-slate-800 ${hpColor}`}>
+                                            {c.currentHp}
+                                        </div>
+                                        <button onClick={() => updateHP(c.id, 1)} className="px-2 py-1 hover:bg-emerald-900/30 text-emerald-500 font-bold">+</button>
+                                    </>
+                                )}
+                            </div>
+                        )}
+                        
+                        <button onClick={() => deleteCombatant(c.id)} className="p-2 text-slate-600 hover:text-red-400 hover:bg-slate-900 rounded"><IconTrash/></button>
+                    </div>
+                </div>
+            );
+        };
+
+        const App = () => {
+            // --- STATE ---
+            const [combatants, setCombatants] = useState([]);
+            const [round, setRound] = useState(1);
+            const [activeId, setActiveId] = useState(null);
+            const [history, setHistory] = useState([]); 
+            const [logs, setLogs] = useState([]);
+            
+            // UI State
+            const [activeTab, setActiveTab] = useState('tracker');
+            const [conditionMenuId, setConditionMenuId] = useState(null);
+            const [hpEditId, setHpEditId] = useState(null);
+            const [hpEditValue, setHpEditValue] = useState('');
+            const [notification, setNotification] = useState(null);
+            const [alertData, setAlertData] = useState(null); 
+            const [confirmAction, setConfirmAction] = useState(null);
+            const [groupInit, setGroupInit] = useState(false);
+            const [expandedGroups, setExpandedGroups] = useState([]); 
+            const [initModal, setInitModal] = useState(null); 
+
+            // SEPARATE STATE FOR FORMS
+            const [monsterForm, setMonsterForm] = useState({ name: '', bonus: '', hp: '', ac: '', legendaryCount: 0 });
+            const [playerForm, setPlayerForm] = useState({ name: '', manualRoll: '', hp: '', ac: '' });
+
+            // Library & Preset
+            const [library, setLibrary] = useState([]);
+            const [presets, setPresets] = useState([]);
+            const [presetDraft, setPresetDraft] = useState([]);
+            const [newPresetName, setNewPresetName] = useState('');
+
+            const fileInputRef = useRef(null);
+            const logsEndRef = useRef(null);
+
+            // --- INIT & SAVE ---
+            useEffect(() => {
+                const data = localStorage.getItem('dnd-data-2');
+                if (data) {
+                    const parsed = JSON.parse(data);
+                    setCombatants(parsed.combatants || []);
+                    setRound(parsed.round || 1);
+                    setLibrary(parsed.library || []);
+                    setPresets(parsed.presets || []);
+                    setLogs(parsed.logs || []);
+                    if(parsed.groupInit !== undefined) setGroupInit(parsed.groupInit);
+                }
+            }, []);
+
+            useEffect(() => {
+                localStorage.setItem('dnd-data-2', JSON.stringify({
+                    combatants, round, library, presets, logs, groupInit
+                }));
+            }, [combatants, round, library, presets, logs, groupInit]);
+
+            useEffect(() => {
+                if (logsEndRef.current) logsEndRef.current.scrollIntoView({ behavior: 'smooth' });
+            }, [logs]);
+
+            // Auto-expand group if active unit is inside it
+            useEffect(() => {
+                if (activeId) {
+                    const activeC = combatants.find(c => c.id === activeId);
+                    if (activeC) {
+                        const baseName = activeC.name.replace(/ \d+$/, '');
+                        const groupKey = `${baseName}-${activeC.initiative}`;
+                        if (!expandedGroups.includes(groupKey)) {
+                            setExpandedGroups(prev => [...prev, groupKey]);
+                        }
+                    }
+                }
+            }, [activeId, combatants]);
+
+            // --- HELPER: Group Combatants for View ---
+            const getGroupedCombatants = () => {
+                const grouped = [];
+                if (combatants.length === 0) return grouped;
+
+                let currentGroup = null;
+
+                for (let i = 0; i < combatants.length; i++) {
+                    const c = combatants[i];
+                    const baseName = c.name.replace(/ \d+$/, '');
+                    
+                    if (currentGroup) {
+                        if (currentGroup.baseName === baseName && currentGroup.initiative === c.initiative) {
+                            currentGroup.members.push(c);
+                        } else {
+                            grouped.push(currentGroup);
+                            currentGroup = { type: 'group', baseName, initiative: c.initiative, members: [c] };
+                        }
+                    } else {
+                        currentGroup = { type: 'group', baseName, initiative: c.initiative, members: [c] };
+                    }
+                }
+                if (currentGroup) grouped.push(currentGroup);
+
+                return grouped.map(g => {
+                    if (g.members.length === 1) return { type: 'single', data: g.members[0] };
+                    return { ...g, key: `${g.baseName}-${g.initiative}` };
+                });
+            };
+
+            const toggleGroup = (key) => {
+                setExpandedGroups(prev => 
+                    prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]
+                );
+            };
+
+            // --- LOGIC ENGINE ---
+
+            const addLog = (text) => {
+                const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                setLogs(prev => [...prev.slice(-49), { id: Date.now() + Math.random(), time, text }]);
+            };
+
+            const pushHistory = () => {
+                setHistory(prev => [...prev.slice(-9), JSON.stringify({ combatants, round, activeId, logs })]);
+            };
+
+            const undo = () => {
+                if (history.length === 0) return;
+                const prevState = JSON.parse(history[history.length - 1]);
+                setCombatants(prevState.combatants);
+                setRound(prevState.round);
+                setActiveId(prevState.activeId);
+                setLogs(prevState.logs);
+                setHistory(prev => prev.slice(0, -1));
+                showNotification("Handling fortrudt");
+            };
+
+            const showNotification = (msg) => {
+                setNotification(msg);
+                setTimeout(() => setNotification(null), 3000);
+            };
+
+            const rollDice = (diceStr) => {
+                if (!diceStr) return 1;
+                const [count, sides] = diceStr.split('d').map(Number);
+                let total = 0;
+                for(let i=0; i<count; i++) total += Math.floor(Math.random() * sides) + 1;
+                return total;
+            };
+
+            const createCombatant = (cName, cInit, cBonus, cMaxHp, cAc, cType) => {
+                return {
+                    id: Date.now() + Math.random(),
+                    name: cName,
+                    initiative: cInit,
+                    bonus: cBonus,
+                    maxHp: cMaxHp ? parseInt(cMaxHp) : null,
+                    currentHp: cMaxHp ? parseInt(cMaxHp) : null,
+                    ac: cAc ? parseInt(cAc) : null,
+                    type: cType,
+                    conditions: [],
+                    deathSaves: { success: 0, fail: 0 },
+                    originalRoll: cInit - cBonus
+                };
+            };
+
+            const deleteCombatant = (id) => {
+                const n = combatants.filter(x => x.id !== id);
+                setCombatants(n);
+                if (activeId === id) setActiveId(n.length > 0 ? n[0].id : null);
+                pushHistory();
+            };
+
+            const handleNameCollision = (baseName, list) => {
+                let tempList = [...list];
+                let assignedName = baseName;
+                const regex = new RegExp(`^${baseName} \\d+$`);
+                const matches = tempList.filter(c => c.name === baseName || regex.test(c.name));
+                
+                if (matches.length > 0) {
+                    const exact = tempList.find(c => c.name === baseName);
+                    if (exact) exact.name = `${baseName} 1`;
+                    
+                    let max = 0;
+                    matches.forEach(c => {
+                        const m = c.name.match(/(\d+)$/);
+                        if(m) max = Math.max(max, parseInt(m[0]));
+                        else if(c.name === baseName) max = Math.max(max, 1);
+                    });
+                    assignedName = `${baseName} ${max + 1}`;
+                }
+                return { updatedList: tempList, newName: assignedName };
+            };
+
+            // Defined earlier to solve ordering issues
+            const executeRunPreset = (monsterList, manualPlayers = []) => {
+                pushHistory();
+                let currentList = [...combatants]; 
+                let addedCount = 0;
+
+                // Process Monsters
+                monsterList.forEach(entry => {
+                    let sharedRoll = null;
+                    let bonus = parseInt(entry.bonus) || 0;
+
+                    if (groupInit) {
+                        const regex = new RegExp(`^${entry.name}( \\d+)?$`);
+                        const existing = currentList.find(c => regex.test(c.name));
+                        if(existing) {
+                            sharedRoll = existing.initiative;
+                        } else {
+                            const roll = Math.floor(Math.random() * 20) + 1;
+                            sharedRoll = roll + bonus;
+                        }
+                    }
+
+                    for(let i=0; i<entry.count; i++) {
+                        let total = 0;
+                        if (groupInit && sharedRoll !== null) {
+                            total = sharedRoll;
+                        } else {
+                            const roll = Math.floor(Math.random() * 20) + 1;
+                            total = roll + bonus;
+                        }
+
+                        const { updatedList, newName } = handleNameCollision(entry.name, currentList);
+                        currentList = updatedList;
+
+                        const newC = createCombatant(
+                            newName, 
+                            total, 
+                            bonus, 
+                            entry.maxHp, 
+                            entry.ac, 
+                            'monster'
+                        );
+                        currentList.push(newC);
+                        addedCount++;
+                    }
+                });
+
+                // Process Players (Manual)
+                manualPlayers.forEach(p => {
+                    const { updatedList, newName } = handleNameCollision(p.name, currentList);
+                    currentList = updatedList;
+                    const newC = createCombatant(
+                        newName,
+                        p.init, // From modal
+                        p.bonus || 0,
+                        p.maxHp,
+                        p.ac,
+                        'player'
+                    );
+                    currentList.push(newC);
+                    addedCount++;
+                });
+
+                const sorted = currentList.sort((a, b) => b.initiative - a.initiative || b.bonus - a.bonus);
+                
+                setCombatants(sorted);
+                if (!activeId && sorted.length > 0) setActiveId(sorted[0].id);
+                
+                addLog(`Preset tilføjet (${addedCount} enheder)`);
+                showNotification(`Tilføjede ${addedCount} enheder`);
+            };
+
+            const addCombatant = (mode, data = {}) => {
+                pushHistory();
+                let roll = 0, total = 0;
+                
+                let finalName, finalBonus, finalHp, finalAc, finalType;
+
+                // Determine source of data
+                if (mode === 'library') {
+                     finalName = data.name;
+                     finalBonus = parseInt(data.bonus) || 0;
+                     finalHp = data.maxHp;
+                     finalAc = data.ac;
+                     finalType = data.type || 'monster';
+                } else if (mode === 'auto') {
+                    // From Monster Form
+                    finalName = monsterForm.name;
+                    finalBonus = parseInt(monsterForm.bonus) || 0;
+                    finalHp = monsterForm.hp;
+                    finalAc = monsterForm.ac;
+                    finalType = 'monster';
+                } else {
+                    // From Manual Form (Player)
+                    finalName = playerForm.name;
+                    finalBonus = 0;
+                    finalHp = playerForm.hp;
+                    finalAc = playerForm.ac;
+                    finalType = 'player';
+                }
+
+                if (mode === 'auto' || (mode === 'library' && finalType !== 'player')) {
+                    let existingInit = null;
+                    if(groupInit) {
+                        const regex = new RegExp(`^${finalName}( \\d+)?$`);
+                        const existing = combatants.find(c => regex.test(c.name));
+                        if(existing) existingInit = existing.initiative;
+                    }
+
+                    if(existingInit !== null) {
+                        total = existingInit;
+                        roll = null;
+                    } else {
+                        roll = Math.floor(Math.random() * 20) + 1;
+                        total = roll + finalBonus;
+                    }
+                } else {
+                    // Manual roll from player form input
+                    total = parseInt(playerForm.manualRoll || 0);
+                    roll = null;
+                }
+                
+                const { updatedList, newName } = handleNameCollision(finalName, combatants);
+                
+                const newC = createCombatant(newName, total, finalBonus, finalHp, finalAc, finalType);
+                
+                const sorted = [...updatedList, newC].sort((a, b) => b.initiative - a.initiative || b.bonus - a.bonus);
+                
+                setCombatants(sorted);
+                if (!activeId && sorted.length > 0) setActiveId(sorted[0].id);
+                
+                addLog(`Tilføjede ${newName} (Init: ${total})`);
+                
+                // Clear the correct form
+                if (mode === 'auto') {
+                    setMonsterForm({ name: '', bonus: '', hp: '', ac: '', legendaryCount: 0 });
+                } else if (mode === 'manual') {
+                    setPlayerForm({ name: '', manualRoll: '', hp: '', ac: '' });
+                }
+            };
+
+            const addFromLibrary = (entry, countExpr = 1) => {
+                if (entry.type === 'player') {
+                    setInitModal({ players: [{ ...entry, count: 1, id: Date.now() }], monsters: [] });
+                    return;
+                }
+
+                pushHistory();
+                let count = 1;
+                if (typeof countExpr === 'string') {
+                    count = rollDice(countExpr);
+                } else {
+                    count = countExpr;
+                }
+
+                let currentList = [...combatants];
+                let addedCount = 0;
+                
+                let sharedRoll = null;
+                const bonus = parseInt(entry.bonus) || 0;
+
+                if (groupInit) {
+                    const regex = new RegExp(`^${entry.name}( \\d+)?$`);
+                    const existing = currentList.find(c => regex.test(c.name));
+                    
+                    if(existing) {
+                        sharedRoll = existing.initiative;
+                    } else {
+                        const roll = Math.floor(Math.random() * 20) + 1;
+                        sharedRoll = roll + bonus;
+                    }
+                }
+
+                for (let i = 0; i < count; i++) {
+                    let total = 0;
+                    
+                    if (groupInit && sharedRoll !== null) {
+                        total = sharedRoll;
+                    } else {
+                        const roll = Math.floor(Math.random() * 20) + 1;
+                        total = roll + bonus;
+                    }
+
+                    const { updatedList, newName } = handleNameCollision(entry.name, currentList);
+                    currentList = updatedList;
+
+                    const newC = createCombatant(
+                        newName, 
+                        total, 
+                        bonus, 
+                        entry.maxHp, 
+                        entry.ac, 
+                        entry.type || 'monster'
+                    );
+                    currentList.push(newC);
+                    addedCount++;
+                }
+
+                const sorted = currentList.sort((a, b) => b.initiative - a.initiative || b.bonus - a.bonus);
+                
+                setCombatants(sorted);
+                if (!activeId && sorted.length > 0) setActiveId(sorted[0].id);
+                
+                const logMsg = groupInit 
+                    ? `Tilføjede ${addedCount}x ${entry.name} (Flok Init: ${sharedRoll})`
+                    : `Tilføjede ${addedCount}x ${entry.name}`;
+                addLog(logMsg);
+                showNotification(`Tilføjede ${addedCount}x ${entry.name}`);
+            };
+
+            const resetMonsterForm = () => setMonsterForm({ name: '', bonus: '', hp: '', ac: '', legendaryCount: 0 });
+            const resetPlayerForm = () => setPlayerForm({ name: '', manualRoll: '', hp: '', ac: '' });
+
+            const nextTurn = () => {
+                pushHistory();
+                if (combatants.length === 0) return;
+                
+                const currentIndex = combatants.findIndex(c => c.id === activeId);
+                let nextIndex = currentIndex + 1;
+                let newRound = round;
+                
+                if (nextIndex >= combatants.length) {
+                    nextIndex = 0;
+                    newRound++;
+                    setRound(newRound);
+                    addLog(`--- Runde ${newRound} Startede ---`);
+                }
+                
+                const nextC = combatants[nextIndex];
+                setActiveId(nextC.id);
+
+                const reminders = [];
+                nextC.conditions.forEach(cond => {
+                    if (cond === "Stunned" || cond === "Paralyzed") reminders.push(`${cond}: Må ikke handle.`);
+                    if (cond === "Prone") reminders.push("Prone: Halv movement for at rejse sig.");
+                });
+                if (reminders.length > 0) {
+                    setAlertData({ title: `Start af tur: ${nextC.name}`, msgs: reminders });
+                }
+            };
+
+            const updateHP = (id, change) => {
+                pushHistory();
+                const target = combatants.find(c => c.id === id);
+                if (!target || target.currentHp === null) return;
+
+                const oldHp = target.currentHp;
+                let newHp = oldHp + change;
+                if (target.maxHp && newHp > target.maxHp) newHp = target.maxHp;
+                
+                setCombatants(prev => prev.map(c => c.id === id ? { ...c, currentHp: newHp } : c));
+
+                const action = change < 0 ? 'tog skade' : 'blev healet';
+                addLog(`${target.name} ${action}: ${Math.abs(change)} (${newHp}/${target.maxHp} HP)`);
+
+                if (change < 0 && target.conditions.includes('Concentrating')) {
+                    const damage = Math.abs(change);
+                    const dc = Math.max(10, Math.floor(damage / 2));
+                    setAlertData({
+                        title: "Concentration Check!",
+                        msgs: [`${target.name} tog ${damage} skade.`, `DC ${dc} Constitution Save nødvendigt.`]
+                    });
+                }
+            };
+
+            const toggleDeathSave = (id, type, index) => {
+                setCombatants(prev => prev.map(c => {
+                    if (c.id !== id) return c;
+                    const saves = { ...c.deathSaves };
+                    const currentVal = saves[type];
+                    saves[type] = (currentVal === index + 1) ? index : index + 1;
+                    return { ...c, deathSaves: saves };
+                }));
+            };
+
+            const toggleCondition = (id, condition) => {
+                setCombatants(prev => prev.map(c => {
+                    if (c.id !== id) return c;
+                    let list = [...c.conditions];
+                    if (list.includes(condition)) list = list.filter(x => x !== condition);
+                    else list.push(condition);
+                    return { ...c, conditions: list };
+                }));
+                setConditionMenuId(null);
+            };
+
+            const useLegendary = (id) => {
+                setCombatants(prev => prev.map(c => {
+                    if (c.id !== id || c.legendary.current <= 0) return c;
+                    return { ...c, legendary: { ...c.legendary, current: c.legendary.current - 1 } };
+                }));
+                addLog(`Legendary Action brugt.`);
+            };
+
+            const addToPresetDraft = (libEntry) => {
+                const existing = presetDraft.find(p => p.libId === libEntry.id);
+                if (existing) {
+                    setPresetDraft(presetDraft.map(p => p.libId === libEntry.id ? {...p, count: p.count + 1} : p));
+                } else {
+                    setPresetDraft([...presetDraft, { libId: libEntry.id, ...libEntry, count: 1 }]);
+                }
+            };
+
+            const runPreset = (preset) => {
+                const players = [];
+                const monsters = [];
+
+                preset.monsters.forEach(entry => {
+                    if (entry.type === 'player') {
+                        players.push({...entry, id: Date.now() + Math.random()}); 
+                    } else {
+                        monsters.push(entry);
+                    }
+                });
+
+                if (players.length > 0) {
+                    setInitModal({ players, monsters });
+                } else {
+                    executeRunPreset(monsters);
+                }
+            };
+
+            const confirmPlayerInit = (e) => {
+                e.preventDefault();
+                const formData = new FormData(e.target);
+                const manualPlayers = initModal.players.flatMap(p => {
+                    const count = p.count || 1;
+                    const res = [];
+                    for(let i=0; i<count; i++) {
+                        const val = formData.get(`init-${p.id}-${i}`);
+                        if (val) {
+                            res.push({ ...p, init: parseInt(val) });
+                        }
+                    }
+                    return res;
+                });
+                
+                executeRunPreset(initModal.monsters, manualPlayers);
+                setInitModal(null);
+            };
+
+            const exportData = () => {
+                const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify({ combatants, round, library, presets, logs }));
+                const downloadAnchor = document.createElement('a');
+                downloadAnchor.setAttribute("href", dataStr);
+                downloadAnchor.setAttribute("download", "dnd-encounter.json");
+                document.body.appendChild(downloadAnchor);
+                downloadAnchor.click();
+                downloadAnchor.remove();
+            };
+
+            const importData = (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (evt) => {
+                    try {
+                        const parsed = JSON.parse(evt.target.result);
+                        pushHistory();
+                        setCombatants(parsed.combatants || []);
+                        setRound(parsed.round || 1);
+                        setLibrary(parsed.library || []);
+                        setPresets(parsed.presets || []);
+                        setLogs(parsed.logs || []);
+                        if(parsed.groupInit !== undefined) setGroupInit(parsed.groupInit);
+                        showNotification("Data importeret!");
+                    } catch (err) { showNotification("Fejl ved indlæsning af fil."); }
+                };
+                reader.readAsText(file);
+            };
+
+            const viewList = getGroupedCombatants();
+
+            return (
+                <div className="min-h-screen bg-slate-900 text-slate-200 font-sans pb-48" onClick={() => { setConditionMenuId(null); if(!hpEditValue) setHpEditId(null); }}>
+                    
+                    {/* --- INIT MODAL (FOR PLAYERS) --- */}
+                    {initModal && (
+                        <div className="fixed inset-0 bg-black/90 flex items-center justify-center z-[120] p-4 pop-in">
+                            <form onSubmit={confirmPlayerInit} className="bg-slate-800 border border-slate-600 rounded-lg p-6 max-w-lg w-full shadow-2xl">
+                                <h3 className="text-xl font-bold text-blue-400 mb-4 flex items-center gap-2"><IconUserPlus/> Indtast Initiativ</h3>
+                                <div className="space-y-3 max-h-[60vh] overflow-y-auto mb-4">
+                                    {initModal.players.map((p, idx) => (
+                                        Array.from({ length: p.count || 1 }).map((_, i) => (
+                                            <div key={`${p.id}-${i}`} className="flex items-center justify-between bg-slate-900 p-3 rounded border border-slate-700">
+                                                <div>
+                                                    <div className="font-bold text-slate-200">{p.name} {p.count > 1 && `#${i+1}`}</div>
+                                                    <div className="text-xs text-slate-500">HP: {p.maxHp || '-'} | AC: {p.ac || '-'}</div>
+                                                </div>
+                                                <input 
+                                                    name={`init-${p.id}-${i}`} 
+                                                    type="number" 
+                                                    autoFocus={idx===0 && i===0}
+                                                    required
+                                                    placeholder="Rul"
+                                                    className="w-20 bg-slate-800 border border-slate-600 rounded p-2 text-center text-lg focus:border-blue-500 focus:outline-none"
+                                                />
+                                            </div>
+                                        ))
+                                    ))}
+                                    {initModal.monsters.length > 0 && (
+                                        <div className="text-xs text-slate-500 italic text-center mt-2 border-t border-slate-700 pt-2">
+                                            + {initModal.monsters.reduce((acc, m) => acc + (m.count||1), 0)} monstre vil blive auto-rullet.
+                                        </div>
+                                    )}
+                                </div>
+                                <div className="flex gap-3 justify-end">
+                                    <button type="button" onClick={() => setInitModal(null)} className="px-4 py-2 rounded border border-slate-600 text-slate-400 hover:bg-slate-700 hover:text-white">Annuller</button>
+                                    <button type="submit" className="px-6 py-2 rounded bg-blue-600 hover:bg-blue-500 text-white font-bold shadow-lg">Tilføj Alle</button>
+                                </div>
+                            </form>
+                        </div>
+                    )}
+
+                    {/* --- CONFIRM MODAL --- */}
+                    {confirmAction && (
+                        <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-[110] p-4 pop-in">
+                            <div className="bg-slate-800 border border-slate-600 rounded-lg p-6 max-w-sm w-full shadow-2xl text-center">
+                                <h3 className="text-lg font-bold text-slate-200 mb-4">{confirmAction.msg}</h3>
+                                <div className="flex gap-4 justify-center">
+                                    <button onClick={() => setConfirmAction(null)} className="px-4 py-2 rounded border border-slate-600 text-slate-400 hover:bg-slate-700 hover:text-white">Annuller</button>
+                                    <button onClick={() => { confirmAction.action(); setConfirmAction(null); }} className="px-4 py-2 rounded bg-red-600 hover:bg-red-500 text-white font-bold">Bekræft</button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* --- POPUP ALERTS --- */}
+                    {alertData && (
+                        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-[100] p-4 pop-in">
+                            <div className="bg-slate-800 border-2 border-amber-500 rounded-xl p-6 max-w-md w-full shadow-2xl">
+                                <h3 className="text-xl font-bold text-amber-500 mb-4 flex items-center gap-2"><IconZap/> {alertData.title}</h3>
+                                <div className="space-y-2 mb-6">
+                                    {alertData.msgs.map((m, i) => <p key={i} className="text-slate-200">{m}</p>)}
+                                </div>
+                                <button onClick={() => setAlertData(null)} className="w-full bg-amber-600 hover:bg-amber-500 text-white py-2 rounded font-bold">Forstået</button>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* --- HEADER --- */}
+                    <div className="sticky top-0 z-30 bg-slate-900/95 border-b border-slate-700 backdrop-blur-sm p-4 shadow-md">
+                        <div className="max-w-5xl mx-auto flex justify-between items-center">
+                            <div className="flex items-center gap-3">
+                                <div className="text-amber-500"><IconSword /></div>
+                                <div>
+                                    <h1 className="font-bold text-lg leading-tight text-slate-100">D&D Combat Tracker</h1>
+                                    <div className="text-xs text-slate-500">Runde {round} • {combatants.length} Enheder</div>
+                                </div>
+                            </div>
+                            <div className="flex gap-2">
+                                <button onClick={undo} disabled={history.length===0} className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-400 rounded disabled:opacity-30" title="Fortryd (Ctrl+Z)"><IconUndo/></button>
+                                <button onClick={exportData} className="p-2 bg-slate-800 hover:bg-slate-700 text-blue-400 rounded" title="Eksport JSON"><IconDownload/></button>
+                                <button onClick={() => fileInputRef.current.click()} className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-400 rounded" title="Import JSON"><IconUpload/></button>
+                                <input type="file" ref={fileInputRef} onChange={importData} className="hidden" accept=".json"/>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="max-w-5xl mx-auto p-4 space-y-6">
+                        {/* --- TABS --- */}
+                        <div className="flex border-b border-slate-700">
+                            {['tracker', 'library', 'presets'].map(tab => (
+                                <button key={tab} onClick={() => setActiveTab(tab)} className={`flex-1 pb-3 text-sm font-bold uppercase tracking-wider ${activeTab === tab ? 'tab-active' : 'text-slate-500 hover:text-slate-300'}`}>
+                                    {tab}
+                                </button>
+                            ))}
+                        </div>
+
+                        {/* --- VIEW: TRACKER --- */}
+                        {activeTab === 'tracker' && (
+                            <div className="grid md:grid-cols-12 gap-4 animate-in fade-in zoom-in-95 duration-200">
+                                {/* Auto Roll Panel */}
+                                <div className="md:col-span-7 bg-slate-800 p-4 rounded-lg border border-slate-700">
+                                    <div className="flex justify-between items-center mb-3">
+                                        <h2 className="text-xs font-bold text-emerald-500 uppercase flex items-center gap-1"><IconDice/> Tilføj Monster / NPC</h2>
+                                        <button onClick={() => setGroupInit(!groupInit)} className={`text-xs px-2 py-1 rounded flex items-center gap-1 transition-colors ${groupInit ? 'bg-amber-600 text-white' : 'bg-slate-900 text-slate-500 hover:bg-slate-700'}`} title="Grupper Initiativ: Ens monstre får samme rul"><IconLink/> Flok Init</button>
+                                    </div>
+                                    <form onSubmit={(e) => { e.preventDefault(); addCombatant('auto'); }} className="flex flex-col gap-3">
+                                        <div className="flex gap-2">
+                                            <input className="flex-1 bg-slate-900 border border-slate-600 rounded p-2 text-sm focus:border-emerald-500 focus:outline-none" placeholder="Navn (f.eks. Lich)" value={monsterForm.name} onChange={e => setMonsterForm({...monsterForm, name: e.target.value})} />
+                                            <input type="number" className="w-16 bg-slate-900 border border-slate-600 rounded p-2 text-sm text-center focus:border-emerald-500 focus:outline-none" placeholder="Init+" value={monsterForm.bonus} onChange={e => setMonsterForm({...monsterForm, bonus: e.target.value})} />
+                                        </div>
+                                        <div className="flex gap-2 items-center">
+                                            <div className="flex-1 flex gap-2">
+                                                <input type="number" className="w-1/2 bg-slate-900 border border-slate-600 rounded p-2 text-sm text-center focus:border-emerald-500 focus:outline-none" placeholder="HP" value={monsterForm.hp} onChange={e => setMonsterForm({...monsterForm, hp: e.target.value})} />
+                                                <input type="number" className="w-1/2 bg-slate-900 border border-slate-600 rounded p-2 text-sm text-center focus:border-emerald-500 focus:outline-none" placeholder="AC" value={monsterForm.ac} onChange={e => setMonsterForm({...monsterForm, ac: e.target.value})} />
+                                            </div>
+                                            <button type="button" onClick={resetMonsterForm} className="p-2 bg-slate-700 rounded text-slate-300 hover:text-white border border-slate-600" title="Ryd felter"><IconX/></button>
+                                            <button type="button" onClick={() => { if(monsterForm.name) { setLibrary([...library, { id: Date.now() + Math.random(), name: monsterForm.name, bonus: parseInt(monsterForm.bonus) || 0, maxHp: monsterForm.hp, ac: monsterForm.ac, type: 'monster' }]); showNotification("Gemt!"); } }} className="p-2 bg-slate-700 rounded text-slate-300 hover:text-white border border-slate-600" title="Gem som Monster"><IconSave/></button>
+                                        </div>
+                                        <button type="submit" disabled={!monsterForm.name} className="w-full bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded font-bold text-sm disabled:opacity-50 flex items-center justify-center gap-2"><IconDice/> Rul</button>
+                                    </form>
+                                    {/* Quick Library Chips - MONSTERS ONLY */}
+                                    {library.filter(l => l.type !== 'player').length > 0 && (
+                                        <div className="mt-3 flex gap-2 overflow-x-auto pb-2 border-t border-slate-700 pt-2">
+                                            {library.filter(l => l.type !== 'player').map(l => (
+                                                <button key={l.id} onClick={() => addCombatant('library', l)} className="shrink-0 text-xs px-2 py-1 rounded flex items-center gap-1 bg-slate-900 hover:bg-slate-700 border border-slate-600 text-slate-300">
+                                                    <span className="text-emerald-400 font-bold">+{l.bonus}</span> {l.name}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* Manual Panel */}
+                                <div className="md:col-span-5 bg-slate-800 p-4 rounded-lg border border-slate-700">
+                                    <h2 className="text-xs font-bold text-blue-500 uppercase mb-3 flex items-center gap-1"><IconUserPlus/> Tilføj Spiller (Manuel)</h2>
+                                    <form onSubmit={(e) => { e.preventDefault(); addCombatant('manual'); }} className="flex flex-col gap-3">
+                                        <input className="w-full bg-slate-900 border border-slate-600 rounded p-2 text-sm focus:border-blue-500 focus:outline-none" placeholder="Spiller Navn" value={playerForm.name} onChange={e => setPlayerForm({...playerForm, name: e.target.value})} />
+                                        <div className="flex gap-2 items-center">
+                                            <div className="grid grid-cols-3 gap-2 flex-1">
+                                                <input type="number" className="w-full bg-slate-900 border border-slate-600 rounded p-2 text-sm text-center focus:border-blue-500 focus:outline-none" placeholder="Resultat" value={playerForm.manualRoll} onChange={e => setPlayerForm({...playerForm, manualRoll: e.target.value})} />
+                                                <input type="number" className="w-full bg-slate-900 border border-slate-600 rounded p-2 text-sm text-center focus:border-blue-500 focus:outline-none" placeholder="AC" value={playerForm.ac} onChange={e => setPlayerForm({...playerForm, ac: e.target.value})} />
+                                                <input type="number" className="w-full bg-slate-900 border border-slate-600 rounded p-2 text-sm text-center focus:border-blue-500 focus:outline-none" placeholder="HP" value={playerForm.hp} onChange={e => setPlayerForm({...playerForm, hp: e.target.value})} />
+                                            </div>
+                                            <div className="flex gap-2 shrink-0">
+                                                <button type="button" onClick={resetPlayerForm} className="p-2 bg-slate-700 rounded text-slate-300 hover:text-white border border-slate-600" title="Ryd felter"><IconX/></button>
+                                                <button type="button" onClick={() => { if(playerForm.name) { setLibrary([...library, { id: Date.now() + Math.random(), name: playerForm.name, bonus: 0, maxHp: playerForm.hp, ac: playerForm.ac, type: 'player' }]); showNotification("Gemt som Spiller!"); } }} className="p-2 bg-slate-700 rounded text-slate-300 hover:text-white border border-slate-600" title="Gem som Spiller"><IconSave/></button>
+                                            </div>
+                                        </div>
+                                        <button type="submit" disabled={!playerForm.name || !playerForm.manualRoll} className="w-full bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded font-bold text-sm disabled:opacity-50 flex items-center justify-center gap-2"><IconPlus/> Tilføj</button>
+                                    </form>
+                                    {/* Quick Player Chips - PLAYERS ONLY */}
+                                    {library.filter(l => l.type === 'player').length > 0 && (
+                                        <div className="mt-3 flex gap-2 overflow-x-auto pb-2 border-t border-slate-700 pt-2">
+                                            {library.filter(l => l.type === 'player').map(p => (
+                                                <button key={p.id} onClick={() => addFromLibrary(p)} className="shrink-0 text-xs px-2 py-1 rounded flex items-center gap-1 bg-blue-900/40 border border-blue-700 hover:bg-blue-800 text-blue-200">
+                                                    <IconUserPlus size={10}/> {p.name}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* --- VIEW: LIBRARY --- */}
+                        {activeTab === 'library' && (
+                            <div className="bg-slate-800 rounded-lg border border-slate-700 p-4 animate-in fade-in zoom-in-95 duration-200">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                                    {library.map(lib => (
+                                        <div key={lib.id} className={`border p-3 rounded-lg flex flex-col justify-between group transition-colors ${lib.type === 'player' ? 'bg-blue-950/20 border-blue-900/50 hover:border-blue-500/50' : 'bg-slate-900 border-slate-700 hover:border-emerald-500/50'}`}>
+                                            <div className="flex justify-between items-start mb-2 cursor-pointer" onClick={() => addFromLibrary(lib, 1)}>
+                                                <div>
+                                                    <div className={`font-bold ${lib.type==='player'?'text-blue-200':'text-slate-200'}`}>{lib.name}</div>
+                                                    <div className="text-xs opacity-70">
+                                                        {lib.type === 'player' ? <span className="text-blue-400">SPILLER</span> : <span className="text-emerald-400">Init: +{lib.bonus}</span>} 
+                                                        {lib.maxHp && ` • HP: ${lib.maxHp}`}
+                                                    </div>
+                                                </div>
+                                                <div className="flex gap-2">
+                                                    <button onClick={(e) => { e.stopPropagation(); setLibrary(library.filter(l=>l.id!==lib.id)); }} className="text-slate-600 hover:text-red-400 transition-colors"><IconTrash /></button>
+                                                </div>
+                                            </div>
+                                            {/* Buttons differ based on type */}
+                                            {lib.type === 'player' ? (
+                                                <button onClick={() => addFromLibrary(lib, 1)} className="w-full text-[10px] bg-blue-900/30 hover:bg-blue-800/50 text-blue-300 py-1 rounded border border-blue-800/50 uppercase font-bold mt-1">Tilføj til Kamp</button>
+                                            ) : (
+                                                <div className="flex gap-2 border-t border-slate-800 pt-2 mt-1">
+                                                    <button onClick={() => addFromLibrary(lib, '1d4')} className="flex-1 text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-400 py-1 rounded border border-slate-700">+1d4</button>
+                                                    <button onClick={() => addFromLibrary(lib, '1d6')} className="flex-1 text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-400 py-1 rounded border border-slate-700">+1d6</button>
+                                                    <button onClick={() => addFromLibrary(lib, 1)} className="flex-1 text-[10px] bg-emerald-900/30 hover:bg-emerald-800/50 text-emerald-400 py-1 rounded border border-emerald-900/50">+1</button>
+                                                </div>
+                                            )}
+                                        </div>
+                                    ))}
+                                    {library.length === 0 && <div className="col-span-full text-center text-slate-500 py-4 italic">Dit bibliotek er tomt.</div>}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* --- VIEW: PRESETS --- */}
+                        {activeTab === 'presets' && (
+                            <div className="space-y-4 animate-in fade-in zoom-in-95 duration-200">
+                                <div className="bg-slate-800 rounded-lg border border-slate-700 p-4">
+                                    <h3 className="text-lg font-semibold text-amber-500 mb-3 flex items-center gap-2"><IconPlus /> Opret Nyt Preset</h3>
+                                    <div className="space-y-3">
+                                        <input type="text" value={newPresetName} onChange={(e) => setNewPresetName(e.target.value)} placeholder="Preset Navn (f.eks. The Heroes)" className="w-full bg-slate-900 border border-slate-600 rounded p-2 focus:border-amber-500 focus:outline-none" />
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                            <div className="bg-slate-900 rounded p-2 max-h-48 overflow-y-auto border border-slate-700">
+                                                <div className="text-xs text-slate-500 mb-2 uppercase font-bold">Bibliotek</div>
+                                                {library.map(lib => (
+                                                    <div key={lib.id} onClick={() => addToPresetDraft(lib)} className={`flex justify-between items-center p-2 rounded cursor-pointer border border-transparent text-sm mb-1 ${lib.type==='player'?'bg-blue-900/20 hover:border-blue-500/50 text-blue-200':'hover:bg-slate-800 hover:border-slate-600'}`}>
+                                                        <span>{lib.name}</span>
+                                                        {lib.type === 'player' ? <span className="text-[10px] bg-blue-900 px-1 rounded">PLAYER</span> : <span className="text-emerald-500 text-xs">+{lib.bonus}</span>}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                            <div className="bg-slate-900 rounded p-2 border border-slate-700">
+                                                 <div className="text-xs text-slate-500 mb-2 uppercase font-bold">Indhold</div>
+                                                 {presetDraft.map(p => (
+                                                     <div key={p.libId} className="flex justify-between items-center p-1 rounded bg-slate-800 text-sm mb-1">
+                                                         <span>{p.name} <span className="text-amber-400 font-bold">x{p.count}</span></span>
+                                                         <button onClick={() => setPresetDraft(presetDraft.filter(x=>x.libId!==p.libId))} className="text-slate-500 hover:text-red-400"><IconX/></button>
+                                                     </div>
+                                                 ))}
+                                            </div>
+                                        </div>
+                                        <button onClick={() => { if(newPresetName && presetDraft.length>0) { setPresets([...presets, { id: Date.now() + Math.random(), name: newPresetName, monsters: presetDraft }]); setNewPresetName(''); setPresetDraft([]); }}} disabled={!newPresetName || presetDraft.length === 0} className="w-full bg-amber-700 hover:bg-amber-600 disabled:opacity-50 text-white rounded py-2 font-medium transition-colors">Gem Preset</button>
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                    {presets.map(preset => (
+                                        <div key={preset.id} className="bg-slate-800 border border-slate-700 rounded-lg p-3 hover:border-amber-500/50 transition-colors">
+                                            <div className="flex justify-between items-start mb-2"><h4 className="font-bold text-lg text-slate-200">{preset.name}</h4><button onClick={() => setPresets(presets.filter(p=>p.id!==preset.id))} className="text-slate-600 hover:text-red-400"><IconTrash/></button></div>
+                                            <div className="flex flex-wrap gap-1 mb-3">
+                                                {preset.monsters.slice(0,3).map(m => <span key={m.libId} className="text-[10px] px-1.5 bg-slate-900 rounded border border-slate-600 text-slate-400">{m.count}x {m.name}</span>)}
+                                                {preset.monsters.length > 3 && <span className="text-[10px] text-slate-500">...</span>}
+                                            </div>
+                                            <button onClick={() => runPreset(preset)} className="w-full bg-emerald-700/50 hover:bg-emerald-600 text-emerald-100 py-1.5 rounded flex items-center justify-center gap-2 text-sm font-medium border border-emerald-700 transition-colors"><IconDice /> Rul & Tilføj Alle</button>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* --- LIST AREA --- */}
+                        <div className="space-y-3">
+                            <div className="flex justify-between items-center px-2">
+                                <h3 className="text-sm font-bold text-slate-400 uppercase tracking-widest">Rækkefølge</h3>
+                                <button onClick={() => setConfirmAction({ msg: "Er du sikker på, at du vil slette alt?", action: () => { setCombatants([]); setRound(1); setLogs([]); pushHistory(); } })} className="text-xs text-red-400 hover:underline flex items-center gap-1"><IconRefresh/> Nulstil</button>
+                            </div>
+
+                            {viewList.map(item => {
+                                if (item.type === 'group') {
+                                    const isExpanded = expandedGroups.includes(item.key);
+                                    const hasActive = item.members.some(m => m.id === activeId);
+                                    const aliveCount = item.members.filter(m => m.currentHp > 0).length;
+                                    const totalCount = item.members.length;
+                                    return (
+                                        <div key={item.key} className="space-y-2 animate-in fade-in">
+                                            <div onClick={() => toggleGroup(item.key)} className={`cursor-pointer flex items-center gap-3 p-3 rounded-lg border transition-all ${hasActive ? 'bg-amber-900/20 border-amber-600' : 'bg-slate-800 border-slate-700 hover:bg-slate-700'}`}>
+                                                <div className={`w-10 h-10 flex items-center justify-center rounded border border-slate-600 bg-slate-900 text-slate-400 font-bold text-lg`}>{item.initiative}</div>
+                                                <div className="flex-1 flex items-center gap-2">
+                                                    {isExpanded ? <IconFolderOpen/> : <IconFolder/>}
+                                                    <span className="font-bold text-slate-200">{item.baseName}</span>
+                                                    <span className="text-xs bg-slate-900 px-2 py-0.5 rounded text-slate-400">{totalCount} stk</span>
+                                                    {hasActive && <span className="text-[10px] text-amber-500 font-bold uppercase tracking-widest ml-auto animate-pulse">Aktiv</span>}
+                                                </div>
+                                                <div className="text-xs text-slate-500">{aliveCount} / {totalCount} i live</div>
+                                                <div className="text-slate-500"><IconChevron style={{transform: isExpanded ? 'rotate(90deg)' : 'rotate(0)'}}/></div>
+                                            </div>
+                                            {isExpanded && <div className="pl-4 space-y-2 border-l-2 border-slate-700 ml-5">{item.members.map(c => <CombatantRow key={c.id} c={c} activeId={activeId} hpEditId={hpEditId} hpEditValue={hpEditValue} setHpEditId={setHpEditId} setHpEditValue={setHpEditValue} updateHP={updateHP} toggleDeathSave={toggleDeathSave} toggleCondition={toggleCondition} setConditionMenuId={setConditionMenuId} conditionMenuId={conditionMenuId} setConfirmAction={setConfirmAction} deleteCombatant={deleteCombatant} />)}</div>}
+                                        </div>
+                                    );
+                                }
+                                return <CombatantRow key={item.data.id} c={item.data} activeId={activeId} hpEditId={hpEditId} hpEditValue={hpEditValue} setHpEditId={setHpEditId} setHpEditValue={setHpEditValue} updateHP={updateHP} toggleDeathSave={toggleDeathSave} toggleCondition={toggleCondition} setConditionMenuId={setConditionMenuId} conditionMenuId={conditionMenuId} setConfirmAction={setConfirmAction} deleteCombatant={deleteCombatant} />;
+                            })}
+                        </div>
+                    </div>
+
+                    {/* --- FOOTER LOG & CONTROLS --- */}
+                    <div className="fixed bottom-0 left-0 w-full bg-slate-900 border-t border-slate-700 shadow-2xl z-40 flex flex-col">
+                        {notification && <div className="absolute -top-12 left-1/2 transform -translate-x-1/2 bg-amber-600 text-white px-4 py-1 rounded shadow-lg animate-bounce">{notification}</div>}
+                        <div className="bg-slate-950 h-24 overflow-y-auto p-2 text-xs font-mono border-b border-slate-800">
+                            {logs.length === 0 && <div className="text-slate-600 italic">Kamp log starter her...</div>}
+                            {logs.map(l => (
+                                <div key={l.id} className="text-slate-400 border-b border-slate-900/50 pb-0.5 mb-0.5"><span className="text-slate-600">[{l.time}]</span> {l.text}</div>
+                            ))}
+                            <div ref={logsEndRef}/>
+                        </div>
+                        <div className="p-3 bg-slate-900 flex justify-between items-center max-w-5xl mx-auto w-full">
+                            <div className="text-sm text-slate-500">{combatants.length} Aktive</div>
+                            <button onClick={nextTurn} disabled={combatants.length === 0} className="bg-amber-600 hover:bg-amber-500 text-white px-8 py-3 rounded font-bold text-lg flex items-center gap-2 shadow-lg hover:shadow-amber-500/20 active:scale-95 transition-all">NÆSTE TUR <IconChevron/></button>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
